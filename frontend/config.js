@@ -1,3 +1,3 @@
 window.HANDS_O_SPEAK_CONFIG = Object.freeze({
-    apiBaseUrl: ""
+   apiBaseUrl: "https://handsospeak.onrender.com"
 });
