@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: handsospeak-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt && python model/dataset/train_model.py
+    startCommand: gunicorn backend.app:app --bind 0.0.0.0:$PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: CORS_ORIGINS
+        value: https://harshini182006-stack.github.io

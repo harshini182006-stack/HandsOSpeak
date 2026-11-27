@@ -43,7 +43,8 @@ h2 {
 
 .camera-box {
     background-color: #e8e1f5;
-    height: 300px;
+    height: min(58vw, 380px);
+    min-height: 260px;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -65,9 +66,51 @@ button:hover {
     background-color: #4e2d85;
 }
 
+button:disabled {
+    cursor: wait;
+    opacity: 0.75;
+}
+
 #output {
     background-color: #f4f0ff;
-    padding: 20px;
+    color: #442477;
+    padding: 24px 16px;
     border-radius: 8px;
-    min-height: 60px;
+    min-height: 112px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(2.5rem, 8vw, 4rem);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+#datasetStatus {
+    margin-top: 12px;
+    color: #5b5368;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.status {
+    margin-top: 12px;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.status-success {
+    color: #176b3a;
+}
+
+.status-ready {
+    color: #5b5368;
+}
+
+.status-working {
+    color: #6842a6;
+}
+
+.status-error {
+    color: #a12d2d;
+    font-weight: 600;
 }

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Hands O Speak</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="./style.css">
 </head>
 <body>
 
@@ -20,16 +20,19 @@
                 <p>Camera feed will appear here</p>
             </div>
             <button id="startCamera">Start Camera</button>
+            <p id="cameraStatus" class="status" aria-live="polite">Camera not started</p>
         </section>
 
         <section class="output-section">
             <h2>Recognized Text</h2>
-            <div id="output">
-                Your recognized signs will appear here...
-            </div>
+            <div id="output" aria-live="polite">—</div>
+            <p id="recognitionStatus" class="status" aria-live="polite">Show HELLO or OKAY</p>
+            <p id="backendStatus" class="status" aria-live="polite">Checking backend...</p>
+            <p id="datasetStatus" aria-live="polite">Checking demo model...</p>
         </section>
     </main>
 
-    <script src="script.js"></script>
+    <script src="./config.js"></script>
+    <script type="module" src="./script.js"></script>
 </body>
 </html>
