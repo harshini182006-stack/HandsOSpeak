@@ -16,7 +16,20 @@ FEATURE_NAMES = [
     for index in range(21)
     for axis in ("x", "y", "z")
 ]
-DEMO_LABELS = ("hello", "okay")
+HELLO_OKAY_LABELS = ("hello", "okay")
+MULTICLASS_DEMO_LABELS = (
+    "please",
+    "eat",
+    "help",
+    "water",
+    "go",
+    "love",
+    "understand",
+    "yes",
+    "sorry",
+    "thank_you",
+)
+DEMO_LABELS = HELLO_OKAY_LABELS + MULTICLASS_DEMO_LABELS
 DEFAULT_CONFIDENCE_THRESHOLD = 0.65
 LEGACY_HELLO_CSV = MODEL_DIR / "dataset" / "processed" / "landmarks.csv"
 HELLO_OKAY_MODEL_PATH = MODEL_DIR / "hello_okay_model.joblib"
@@ -34,7 +47,7 @@ def load_hello_okay_model():
         return None
 
     data["label"] = data["label"].astype(str).str.strip().str.lower()
-    data = data[data["label"].isin(DEMO_LABELS)].copy()
+    data = data[data["label"].isin(HELLO_OKAY_LABELS)].copy()
     data = data.dropna(subset=["label", "video"])
     if data.empty:
         return None
@@ -48,7 +61,7 @@ def load_hello_okay_model():
     test_indices = []
     rng = np.random.default_rng(RANDOM_STATE)
     recording_counts = {}
-    for label in DEMO_LABELS:
+    for label in HELLO_OKAY_LABELS:
         label_data = data[data["label"] == label]
         recordings = label_data["video"].drop_duplicates().to_numpy()
         recording_counts[label] = len(recordings)
@@ -76,7 +89,7 @@ def load_hello_okay_model():
     test_labels = data.loc[test_indices, "label"]
     accuracy = accuracy_score(test_labels, predictions)
     validation_metrics = {}
-    for label in DEMO_LABELS:
+    for label in HELLO_OKAY_LABELS:
         label_mask = test_labels == label
         held_out_frames = int(label_mask.sum())
         correct_frames = int((predictions[label_mask.to_numpy()] == label).sum())
@@ -105,7 +118,7 @@ def load_hello_okay_model():
             label: len(
                 data.loc[test_indices][data.loc[test_indices, "label"] == label]["video"].unique()
             )
-            for label in DEMO_LABELS
+            for label in HELLO_OKAY_LABELS
         },
         "recording_counts": recording_counts,
     }
@@ -156,9 +169,30 @@ def score_landmarks(bundle, landmarks):
 
 def score_hello_okay(bundle, landmarks):
     candidate, confidence = score_landmarks(bundle, landmarks)
-    if candidate not in DEMO_LABELS:
+    if candidate not in HELLO_OKAY_LABELS:
         return "uncertain", confidence
     accepted = confidence >= float(bundle["confidence_threshold"])
+    return (candidate if accepted else "uncertain"), confidence
+
+
+def score_demo_landmarks(multiclass_bundle, hello_okay_bundle, landmarks):
+    candidate, confidence = score_landmarks(multiclass_bundle, landmarks)
+    if candidate in HELLO_OKAY_LABELS:
+        binary_candidate, binary_confidence = score_landmarks(
+            hello_okay_bundle,
+            landmarks,
+        )
+        if (
+            binary_candidate in HELLO_OKAY_LABELS
+            and binary_confidence >= float(hello_okay_bundle["confidence_threshold"])
+        ):
+            return binary_candidate, binary_confidence
+        return "uncertain", confidence
+
+    if candidate not in MULTICLASS_DEMO_LABELS:
+        return "uncertain", confidence
+
+    accepted = confidence >= float(multiclass_bundle["confidence_threshold"])
     return (candidate if accepted else "uncertain"), confidence
 
 

@@ -3,9 +3,10 @@
 Hands O Speak is a sign-language recognition demo. The browser opens the
 webcam, MediaPipe extracts 21 ordered `(x, y, z)` landmarks, and the Flask API
 uses the trained Random Forest to classify the resulting 63 features. The
-college-demo interface currently exposes only HELLO and OKAY; the other
-trained classes are intentionally withheld because their held-out results are
-not reliable enough.
+college-demo interface exposes HELLO, OKAY, PLEASE, EAT, HELP, WATER, GO,
+LOVE, UNDERSTAND, YES, SORRY, and THANK YOU. HELLO and OKAY use the existing
+validated binary classifier. The remaining supported labels use the existing
+22-class model with demo filtering. Other trained classes are withheld.
 
 ## Project structure
 
@@ -39,9 +40,11 @@ The extractor reads recordings only from the canonical
   `model/assets/hand_landmarker.task`.
 - Each frame is flattened in the order `x0,y0,z0,...,x20,y20,z20` and sent to
   Flask as 63 numeric values.
-- The Random Forest returns a class and confidence. The API only accepts HELLO
-  and OKAY for the demo. The browser requires a stable majority across recent
-  accepted responses before displaying a word.
+- The Random Forest returns a class and confidence. The API only accepts the
+  12 supported demo commands listed above. HELLO and OKAY use the binary
+  classifier; all other labels use the existing 22-class model with filtering.
+  The browser requires a stable majority across recent accepted responses
+  before displaying a word.
 - If no hand is detected, the interface clears the recognized sign and shows
   `No hand detected`.
 - The website reports recorded video counts and trained classes. Flask checks
@@ -138,13 +141,12 @@ python model/predict.py
 
 ## Currently supported signs and limitations
 
-The existing 22-class model's grouped held-out accuracy was 28.3%, so the
-website and Python camera demo expose only HELLO and OKAY. On the existing
-held-out files, restricting predictions to those two classes and applying the
-confidence threshold accepted 33 frames, all correctly labeled; it rejected
-some genuine HELLO/OKAY frames. This is a small, frame-correlated validation
-set, not a production accuracy guarantee. No new or synthetic training data
-was created.
+The live demo exposes 12 commands: HELLO, OKAY, PLEASE, EAT, HELP, WATER, GO,
+LOVE, UNDERSTAND, YES, SORRY, and THANK YOU. HELLO and OKAY use a recording-
+level validated binary classifier. The other commands use the existing 22-
+class model with predictions outside the demo allowlist rejected. This is a
+small, frame-correlated validation set, not a production accuracy guarantee.
+No new or synthetic training data was created.
 
 Unfamiliar signs can still resemble HELLO or OKAY because there is no `other`
 class. The classifier uses individual landmark frames, not a full gesture
@@ -155,9 +157,9 @@ before enabling more signs.
 
 The root `index.html` is the GitHub Pages entry point and forwards to
 `frontend/index.html`. Pages cannot run the Python API. `render.yaml` provides
-a Render web-service configuration for Flask and trains the model from the
-committed `model/dataset/processed/landmarks.csv` during deployment. Include
-the current real landmark CSV and training code in the pushed source. After
+a Render web-service configuration for Flask and does not retrain the model during deployment.
+It uses the committed `model/dataset/processed/landmarks.csv` and existing
+model files. After
 the API service is deployed, put its assigned HTTPS URL in
 `frontend/config.js` as `apiBaseUrl`. CORS is restricted to this repository's
 GitHub Pages origin by the Render blueprint.

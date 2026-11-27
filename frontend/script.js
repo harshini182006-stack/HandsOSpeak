@@ -18,7 +18,20 @@ const isGitHubPages = window.location.hostname.endsWith(".github.io");
 const API_BASE_URL = configuredApiUrl || (
     isGitHubPages ? "" : window.location.origin
 );
-const DEMO_LABELS = ["hello", "okay"];
+const DEMO_LABELS = [
+    "hello",
+    "okay",
+    "please",
+    "eat",
+    "help",
+    "water",
+    "go",
+    "love",
+    "understand",
+    "yes",
+    "sorry",
+    "thank_you"
+];
 const PREDICTION_INTERVAL_MS = 400;
 const PREDICTION_HISTORY_LIMIT = 5;
 const REQUIRED_STABLE_VOTES = 3;
@@ -89,7 +102,7 @@ async function updateDatasetStatus() {
             throw new Error(health.error || `Backend returned HTTP ${response.status}`);
         }
         if (!health.model_ready) {
-            throw new Error("The backend is online, but the HELLO/OKAY demo model is not ready.");
+            throw new Error("The backend is online, but the demo model is not ready.");
         }
 
         const demoClasses = (health.demo_classes || []).map(formatLabel);
@@ -177,8 +190,8 @@ async function sendLandmarks(landmarks, generation) {
                 ? `${Math.round(result.confidence * 100)}% confidence`
                 : null;
             const feedback = candidate
-                ? `Not recognized: ${candidate}${confidence ? ` (${confidence})` : ""}. Show HELLO or OKAY and hold steady.`
-                : result.text || "Show HELLO or OKAY and hold the sign steady";
+                ? `Not recognized: ${candidate}${confidence ? ` (${confidence})` : ""}. Hold one supported sign steady.`
+                : result.text || "Show a supported sign and hold it steady";
             setStatus(
                 recognitionStatus,
                 "working",
@@ -227,7 +240,7 @@ function processCameraFrames() {
                 clearPredictions();
                 output.textContent = "—";
                 setStatus(recognitionStatus, "ready", "No hand detected");
-                setStatus(cameraStatus, "ready", "Camera on · show HELLO or OKAY");
+                setStatus(cameraStatus, "ready", "Camera on · show a supported sign");
             }
         }
     } catch (error) {
@@ -273,7 +286,7 @@ startButton.addEventListener("click", async function () {
         processingFrame = true;
         output.textContent = "—";
         clearPredictions();
-        setStatus(cameraStatus, "success", "Camera on · show HELLO or OKAY");
+        setStatus(cameraStatus, "success", "Camera on · show a supported sign");
         setStatus(recognitionStatus, "ready", "Show a sign");
         startButton.textContent = "Camera Started";
         requestAnimationFrame(processCameraFrames);

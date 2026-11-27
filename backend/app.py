@@ -19,8 +19,7 @@ from model.recognition import (
     is_model_ready,
     load_hello_okay_model,
     load_recognition_model,
-    score_landmarks,
-    score_hello_okay,
+    score_demo_landmarks,
     score_legacy_hello,
 )
 
@@ -59,7 +58,13 @@ def refresh_model():
 
     model_bundle, is_multiclass_bundle = load_recognition_model()
     hello_okay_bundle = load_hello_okay_model()
-    model_ready = hello_okay_bundle is not None
+    model_ready = (
+        hello_okay_bundle is not None
+        and model_bundle is not None
+        and set(DEMO_LABELS).issubset(
+            set(model_bundle["classifier"].classes_.tolist())
+        )
+    )
     model_source = source
     model_modified = modified
 
@@ -187,7 +192,11 @@ def predict():
             "accepted": False,
         }), 503
 
-    candidate, confidence = score_hello_okay(hello_okay_bundle, features)
+    candidate, confidence = score_demo_landmarks(
+        model_bundle,
+        hello_okay_bundle,
+        features,
+    )
     accepted = candidate in DEMO_LABELS
     if not accepted:
         prediction = "uncertain"

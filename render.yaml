@@ -3,7 +3,7 @@ services:
     name: handsospeak-api
     runtime: python
     plan: free
-    buildCommand: pip install -r backend/requirements.txt && python model/dataset/train_model.py
+    buildCommand: pip install -r backend/requirements.txt
     startCommand: gunicorn backend.app:app --bind 0.0.0.0:$PORT
     healthCheckPath: /health
     envVars:
