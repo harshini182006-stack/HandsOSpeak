@@ -189,7 +189,7 @@ def predict():
             return jsonify({
                 "status": "uncertain",
                 "prediction": "uncertain",
-                "text": "Sign not recognized. Collect real 'other' videos to train rejection.",
+                "text": "Sign not recognized. Try HELLO and hold the sign steady.",
                 "confidence": confidence,
                 "confidence_kind": "hello_reference_similarity",
                 "distance": distance,
@@ -219,9 +219,6 @@ def predict():
     if not accepted:
         prediction = "uncertain"
         text = "Sign not recognized. Try again."
-    elif candidate == "other":
-        prediction = "other"
-        text = "Other gesture detected"
     else:
         prediction = candidate
         text = candidate.replace("_", " ").upper()

@@ -103,8 +103,31 @@ def train():
     test_features = data.loc[test_indices, FEATURE_COLUMNS]
     test_labels = data.loc[test_indices, "label"]
     predictions = classifier.predict(test_features)
+    test_confidences = classifier.predict_proba(test_features).max(axis=1)
     accuracy = accuracy_score(test_labels, predictions)
+    hello_mask = test_labels.to_numpy() == "hello"
 
+    print("Held-out-recording accuracy:")
+    print(f"  overall: {accuracy:.3f}")
+    if hello_mask.any():
+        hello_videos = sorted(data.loc[test_indices].loc[hello_mask, "video"].unique())
+        hello_predictions = predictions[hello_mask]
+        hello_confidences = test_confidences[hello_mask]
+        hello_correct = hello_predictions == "hello"
+        hello_accepted = hello_correct & (hello_confidences >= CONFIDENCE_THRESHOLD)
+        print(
+            "  HELLO: "
+            f"{int(hello_correct.sum())}/{int(hello_mask.sum())} correct "
+            f"({hello_correct.mean():.3f}); "
+            f"{int(hello_accepted.sum())}/{int(hello_mask.sum())} accepted "
+            f"at confidence >= {CONFIDENCE_THRESHOLD:.2f}"
+        )
+        print("  HELLO held-out recording(s): " + ", ".join(hello_videos))
+
+    print("Held-out classification report:")
+    print(classification_report(test_labels, predictions, zero_division=0))
+
+    classifier.fit(data[FEATURE_COLUMNS], data["label"])
     bundle = {
         "format_version": 1,
         "classifier": classifier,
@@ -126,9 +149,10 @@ def train():
             else ""
         )
         print(f"  {label}: {count}{marker}")
-    print(f"Held-out-recording accuracy: {accuracy:.3f}")
-    print("Held-out classification report:")
-    print(classification_report(test_labels, predictions, zero_division=0))
+    print(
+        f"Deployment classifier refit on all {len(data)} real landmark frames "
+        "after evaluation."
+    )
     print(f"Saved model: {MODEL_PATH}")
 
 

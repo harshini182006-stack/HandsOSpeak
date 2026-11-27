@@ -170,10 +170,19 @@ async function sendLandmarks(landmarks, generation) {
             if (predictionHistory.length > PREDICTION_HISTORY_LIMIT) {
                 predictionHistory.shift();
             }
+            const candidate = typeof result.candidate === "string"
+                ? formatLabel(result.candidate)
+                : null;
+            const confidence = Number.isFinite(result.confidence)
+                ? `${Math.round(result.confidence * 100)}% confidence`
+                : null;
+            const feedback = candidate
+                ? `Not recognized: ${candidate}${confidence ? ` (${confidence})` : ""}. Show HELLO or OKAY and hold steady.`
+                : result.text || "Show HELLO or OKAY and hold the sign steady";
             setStatus(
                 recognitionStatus,
                 "working",
-                result.text || "Show HELLO or OKAY and hold the sign steady"
+                feedback
             );
             return;
         }

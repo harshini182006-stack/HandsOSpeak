@@ -8,7 +8,7 @@ import mediapipe as mp
 from signs import ALL_LABELS, FEATURE_COLUMNS
 
 BASE_DIR = Path(__file__).parent
-RAW_DIRS = (BASE_DIR / "raw", BASE_DIR / "dataset" / "raw")
+RAW_DIRS = (BASE_DIR / "raw",)
 OUTPUT_PATH = BASE_DIR / "processed" / "landmarks.csv"
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv"}
 

@@ -28,8 +28,9 @@ backend/requirements.txt           Minimal pinned backend dependencies
 render.yaml                        Render API deployment blueprint
 ```
 
-The extractor also includes existing recordings under the older
-`model/dataset/dataset/raw/` directory, so those hello recordings are retained.
+The extractor reads recordings only from the canonical
+`model/dataset/raw/<label>/` folders. It does not use the older
+`model/dataset/dataset/raw/` directory.
 
 ## Technologies and AI pipeline
 
@@ -76,13 +77,12 @@ supported collection labels are:
 
 `hello`, `yes`, `no`, `thank_you`, `please`, `sorry`, `help`, `stop`, `come`,
 `go`, `eat`, `drink`, `water`, `love`, `good`, `bad`, `home`, `school`,
-`friend`, `understand`, `food`, `okay`, `want`, `need`, `where`, and `other`.
+`friend`, `understand`, `okay`, `want`, and `where`.
 
 Record varied, real examples, preferably from multiple recording sessions,
-people, and backgrounds. Start with 2–3 distinct clips per sign and 2–3 varied
-non-target hand gestures for `other`; more examples improve reliability.
+people, and backgrounds. Start with at least 3 distinct clips per sign; more
+examples improve reliability.
 Training requires at least two distinct clips for every included label.
-`other` is included only when genuine videos produce landmark rows.
 Empty label folders are only placeholders; no training data is fabricated.
 
 ## Process recordings and train with one command
@@ -99,9 +99,9 @@ or model samples are invented.
 
 Training stops with an actionable message if fewer than two labels have
 samples, or if any included label has fewer than two distinct recordings.
-Without genuine `other` samples, the model cannot reliably reject unfamiliar
-gestures. Evaluation with only 2–3 recordings per label is preliminary;
-collect more varied clips for a more reliable model.
+There is no `other` class, so unfamiliar gestures may be assigned to a trained
+sign. Evaluation with only a few recordings per label is preliminary; collect
+more varied clips for a more reliable model.
 
 The stages can also be run separately when debugging:
 
@@ -146,10 +146,10 @@ some genuine HELLO/OKAY frames. This is a small, frame-correlated validation
 set, not a production accuracy guarantee. No new or synthetic training data
 was created.
 
-Unfamiliar signs can still resemble HELLO or OKAY because there is no genuine
-`other` class. The classifier uses individual landmark frames, not a full
-gesture trajectory. Record focused, varied samples and validate by recording
-session before enabling more signs.
+Unfamiliar signs can still resemble HELLO or OKAY because there is no `other`
+class. The classifier uses individual landmark frames, not a full gesture
+trajectory. Record focused, varied samples and validate by recording session
+before enabling more signs.
 
 ## Deployment
 

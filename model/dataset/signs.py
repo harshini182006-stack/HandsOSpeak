@@ -19,15 +19,12 @@ SIGNS = (
     "school",
     "friend",
     "understand",
-    "food",
     "okay",
     "want",
-    "need",
     "where",
 )
 
-OTHER_LABEL = "other"
-ALL_LABELS = (*SIGNS, OTHER_LABEL)
+ALL_LABELS = SIGNS
 RECOMMENDED_CLIPS_PER_LABEL = 3
 FEATURE_COLUMNS = [
     f"{axis}{index}"
