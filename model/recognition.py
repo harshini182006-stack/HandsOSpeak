@@ -5,6 +5,8 @@ import numpy as np
 import pandas as pd
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score
 
 MODEL_DIR = Path(__file__).resolve().parent
 MODEL_PATH = MODEL_DIR / "sign_model.joblib"
@@ -17,6 +19,98 @@ FEATURE_NAMES = [
 DEMO_LABELS = ("hello", "okay")
 DEFAULT_CONFIDENCE_THRESHOLD = 0.65
 LEGACY_HELLO_CSV = MODEL_DIR / "dataset" / "processed" / "landmarks.csv"
+HELLO_OKAY_MODEL_PATH = MODEL_DIR / "hello_okay_model.joblib"
+DEMO_CONFIDENCE_THRESHOLD = 0.65
+RANDOM_STATE = 42
+
+
+def load_hello_okay_model():
+    if not LEGACY_HELLO_CSV.is_file():
+        return None
+
+    data = pd.read_csv(LEGACY_HELLO_CSV)
+    required = {"label", "video", *FEATURE_NAMES}
+    if not required.issubset(data.columns):
+        return None
+
+    data["label"] = data["label"].astype(str).str.strip().str.lower()
+    data = data[data["label"].isin(DEMO_LABELS)].copy()
+    data = data.dropna(subset=["label", "video"])
+    if data.empty:
+        return None
+
+    features = data[FEATURE_NAMES].apply(pd.to_numeric, errors="coerce")
+    if not np.isfinite(features.to_numpy()).all():
+        return None
+    data[FEATURE_NAMES] = features
+
+    train_indices = []
+    test_indices = []
+    rng = np.random.default_rng(RANDOM_STATE)
+    recording_counts = {}
+    for label in DEMO_LABELS:
+        label_data = data[data["label"] == label]
+        recordings = label_data["video"].drop_duplicates().to_numpy()
+        recording_counts[label] = len(recordings)
+        if len(recordings) < 2:
+            return None
+        shuffled = rng.permutation(recordings)
+        test_count = max(1, round(len(shuffled) * 0.2))
+        test_count = min(test_count, len(shuffled) - 1)
+        test_recordings = set(shuffled[:test_count])
+        test_indices.extend(label_data.index[label_data["video"].isin(test_recordings)])
+        train_indices.extend(label_data.index[~label_data["video"].isin(test_recordings)])
+
+    classifier = RandomForestClassifier(
+        n_estimators=300,
+        class_weight="balanced_subsample",
+        min_samples_leaf=2,
+        random_state=RANDOM_STATE,
+        n_jobs=-1,
+    )
+    classifier.fit(
+        data.loc[train_indices, FEATURE_NAMES],
+        data.loc[train_indices, "label"],
+    )
+    predictions = classifier.predict(data.loc[test_indices, FEATURE_NAMES])
+    test_labels = data.loc[test_indices, "label"]
+    accuracy = accuracy_score(test_labels, predictions)
+    validation_metrics = {}
+    for label in DEMO_LABELS:
+        label_mask = test_labels == label
+        held_out_frames = int(label_mask.sum())
+        correct_frames = int((predictions[label_mask.to_numpy()] == label).sum())
+        held_out_videos = sorted(
+            data.loc[test_indices][label_mask]["video"].unique().tolist()
+        )
+        validation_metrics[label] = {
+            "held_out_recordings": held_out_videos,
+            "held_out_frame_accuracy": (
+                correct_frames / held_out_frames if held_out_frames else 0.0
+            ),
+            "correct_frames": correct_frames,
+            "held_out_frames": held_out_frames,
+        }
+
+    classifier.fit(data[FEATURE_NAMES], data["label"])
+    bundle = {
+        "format_version": 1,
+        "classifier": classifier,
+        "feature_names": FEATURE_NAMES,
+        "confidence_threshold": DEMO_CONFIDENCE_THRESHOLD,
+        "labels": sorted(classifier.classes_.tolist()),
+        "validation_accuracy": float(accuracy),
+        "validation_metrics": validation_metrics,
+        "validation_recordings": {
+            label: len(
+                data.loc[test_indices][data.loc[test_indices, "label"] == label]["video"].unique()
+            )
+            for label in DEMO_LABELS
+        },
+        "recording_counts": recording_counts,
+    }
+    joblib.dump(bundle, HELLO_OKAY_MODEL_PATH)
+    return bundle
 
 
 def load_recognition_model():
@@ -58,6 +152,14 @@ def score_landmarks(bundle, landmarks):
     best_index = int(np.argmax(probabilities))
     classes = bundle["classifier"].classes_
     return str(classes[best_index]), float(probabilities[best_index])
+
+
+def score_hello_okay(bundle, landmarks):
+    candidate, confidence = score_landmarks(bundle, landmarks)
+    if candidate not in DEMO_LABELS:
+        return "uncertain", confidence
+    accepted = confidence >= float(bundle["confidence_threshold"])
+    return (candidate if accepted else "uncertain"), confidence
 
 
 def load_legacy_hello_reference():

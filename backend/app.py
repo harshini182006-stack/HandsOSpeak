@@ -17,8 +17,10 @@ from model.recognition import (
     LEGACY_MODEL_PATH,
     MODEL_PATH,
     is_model_ready,
+    load_hello_okay_model,
     load_recognition_model,
     score_landmarks,
+    score_hello_okay,
     score_legacy_hello,
 )
 
@@ -32,20 +34,19 @@ CORS(app, origins=cors_origins)
 
 FRONTEND_DIR = PROJECT_DIR / "frontend"
 ASSET_DIR = PROJECT_DIR / "model" / "assets"
-RAW_DIRS = (
-    PROJECT_DIR / "model" / "dataset" / "raw",
-    PROJECT_DIR / "model" / "dataset" / "dataset" / "raw",
-)
+CANONICAL_RAW_DIR = PROJECT_DIR / "model" / "dataset" / "raw"
+HELLO_OKAY_MODEL_PATH = PROJECT_DIR / "model" / "hello_okay_model.joblib"
 model_bundle = None
 is_multiclass_bundle = False
 model_ready = False
 model_source = None
 model_modified = None
+hello_okay_bundle = None
 
 
 def refresh_model():
     global is_multiclass_bundle, model_bundle, model_modified, model_ready
-    global model_source
+    global model_source, hello_okay_bundle
     source = MODEL_PATH if MODEL_PATH.is_file() else LEGACY_MODEL_PATH
     if not source.is_file():
         source = None
@@ -57,7 +58,8 @@ def refresh_model():
         return
 
     model_bundle, is_multiclass_bundle = load_recognition_model()
-    model_ready = is_model_ready(model_bundle, is_multiclass_bundle)
+    hello_okay_bundle = load_hello_okay_model()
+    model_ready = hello_okay_bundle is not None
     model_source = source
     model_modified = modified
 
@@ -65,15 +67,14 @@ def refresh_model():
 def get_recordings_by_label():
     video_extensions = {".mp4", ".mov", ".avi", ".mkv"}
     recordings = {label: 0 for label in ALL_LABELS}
-    for raw_dir in RAW_DIRS:
-        for label in ALL_LABELS:
-            label_dir = raw_dir / label
-            if label_dir.is_dir():
-                recordings[label] += sum(
-                    1
-                    for path in label_dir.iterdir()
-                    if path.is_file() and path.suffix.lower() in video_extensions
-                )
+    for label in ALL_LABELS:
+        label_dir = CANONICAL_RAW_DIR / label
+        if label_dir.is_dir():
+            recordings[label] = sum(
+                1
+                for path in label_dir.iterdir()
+                if path.is_file() and path.suffix.lower() in video_extensions
+            )
     return recordings
 
 
@@ -122,6 +123,15 @@ def health():
             if model_bundle and model_bundle.get("hello_reference") is not None
             else "not_ready"
         ),
+        "hello_okay_validation": (
+            {
+                "accuracy": hello_okay_bundle["validation_accuracy"],
+                "metrics": hello_okay_bundle["validation_metrics"],
+                "recording_counts": hello_okay_bundle["recording_counts"],
+            }
+            if hello_okay_bundle
+            else None
+        ),
         "hello_reference_available": bool(
             model_bundle and model_bundle.get("hello_reference") is not None
         ),
@@ -168,54 +178,17 @@ def predict():
     if not np.isfinite(features).all():
         return jsonify({"error": "landmarks must contain finite values"}), 400
 
-    if model_bundle is None:
-        return jsonify({"error": "No trained model is available"}), 503
-
-    if not model_ready:
-        if model_bundle.get("hello_reference") is not None:
-            accepted, confidence, distance = score_legacy_hello(
-                model_bundle, features
-            )
-            if accepted:
-                return jsonify({
-                    "status": "limited_hello",
-                    "prediction": "hello",
-                    "candidate": "hello",
-                    "text": "HELLO",
-                    "confidence": confidence,
-                    "confidence_kind": "hello_reference_similarity",
-                    "accepted": True,
-                })
-            return jsonify({
-                "status": "uncertain",
-                "prediction": "uncertain",
-                "text": "Sign not recognized. Try HELLO and hold the sign steady.",
-                "confidence": confidence,
-                "confidence_kind": "hello_reference_similarity",
-                "distance": distance,
-                "accepted": False,
-            })
+    if not model_ready or hello_okay_bundle is None:
         return jsonify({
             "status": "model_not_ready",
             "prediction": "uncertain",
             "text": "A model containing HELLO and OKAY is required for this demo.",
             "confidence": None,
             "accepted": False,
-        })
+        }), 503
 
-    candidate, confidence = score_landmarks(model_bundle, features)
-    if candidate not in DEMO_LABELS:
-        return jsonify({
-            "status": "outside_demo_set",
-            "prediction": "uncertain",
-            "candidate": candidate,
-            "text": "This demo recognizes HELLO and OKAY only.",
-            "confidence": confidence,
-            "accepted": False,
-        })
-
-    threshold = float(model_bundle["confidence_threshold"])
-    accepted = confidence >= threshold
+    candidate, confidence = score_hello_okay(hello_okay_bundle, features)
+    accepted = candidate in DEMO_LABELS
     if not accepted:
         prediction = "uncertain"
         text = "Sign not recognized. Try again."
