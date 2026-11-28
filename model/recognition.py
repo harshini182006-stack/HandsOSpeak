@@ -5,8 +5,6 @@ import numpy as np
 import pandas as pd
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import accuracy_score
 
 MODEL_DIR = Path(__file__).resolve().parent
 MODEL_PATH = MODEL_DIR / "sign_model.joblib"
@@ -18,16 +16,11 @@ FEATURE_NAMES = [
 ]
 HELLO_OKAY_LABELS = ("hello", "okay")
 MULTICLASS_DEMO_LABELS = (
-    "please",
+    "go",
+    "understand",
+    "water",
     "eat",
     "help",
-    "water",
-    "go",
-    "love",
-    "understand",
-    "yes",
-    "sorry",
-    "thank_you",
 )
 DEMO_LABELS = HELLO_OKAY_LABELS + MULTICLASS_DEMO_LABELS
 DEFAULT_CONFIDENCE_THRESHOLD = 0.65
@@ -38,91 +31,25 @@ RANDOM_STATE = 42
 
 
 def load_hello_okay_model():
-    if not LEGACY_HELLO_CSV.is_file():
+    if not HELLO_OKAY_MODEL_PATH.is_file():
         return None
 
-    data = pd.read_csv(LEGACY_HELLO_CSV)
-    required = {"label", "video", *FEATURE_NAMES}
-    if not required.issubset(data.columns):
-        return None
+    bundle = joblib.load(HELLO_OKAY_MODEL_PATH)
+    if (
+        not isinstance(bundle, dict)
+        or bundle.get("format_version") != 1
+        or bundle.get("feature_names") != FEATURE_NAMES
+        or "classifier" not in bundle
+    ):
+        raise ValueError(f"Unsupported HELLO/OKAY model format: {HELLO_OKAY_MODEL_PATH}")
 
-    data["label"] = data["label"].astype(str).str.strip().str.lower()
-    data = data[data["label"].isin(HELLO_OKAY_LABELS)].copy()
-    data = data.dropna(subset=["label", "video"])
-    if data.empty:
-        return None
+    classifier = bundle["classifier"]
+    if (
+        classifier.n_features_in_ != len(FEATURE_NAMES)
+        or set(classifier.classes_.tolist()) != set(HELLO_OKAY_LABELS)
+    ):
+        raise ValueError(f"Incompatible HELLO/OKAY model: {HELLO_OKAY_MODEL_PATH}")
 
-    features = data[FEATURE_NAMES].apply(pd.to_numeric, errors="coerce")
-    if not np.isfinite(features.to_numpy()).all():
-        return None
-    data[FEATURE_NAMES] = features
-
-    train_indices = []
-    test_indices = []
-    rng = np.random.default_rng(RANDOM_STATE)
-    recording_counts = {}
-    for label in HELLO_OKAY_LABELS:
-        label_data = data[data["label"] == label]
-        recordings = label_data["video"].drop_duplicates().to_numpy()
-        recording_counts[label] = len(recordings)
-        if len(recordings) < 2:
-            return None
-        shuffled = rng.permutation(recordings)
-        test_count = max(1, round(len(shuffled) * 0.2))
-        test_count = min(test_count, len(shuffled) - 1)
-        test_recordings = set(shuffled[:test_count])
-        test_indices.extend(label_data.index[label_data["video"].isin(test_recordings)])
-        train_indices.extend(label_data.index[~label_data["video"].isin(test_recordings)])
-
-    classifier = RandomForestClassifier(
-        n_estimators=300,
-        class_weight="balanced_subsample",
-        min_samples_leaf=2,
-        random_state=RANDOM_STATE,
-        n_jobs=-1,
-    )
-    classifier.fit(
-        data.loc[train_indices, FEATURE_NAMES],
-        data.loc[train_indices, "label"],
-    )
-    predictions = classifier.predict(data.loc[test_indices, FEATURE_NAMES])
-    test_labels = data.loc[test_indices, "label"]
-    accuracy = accuracy_score(test_labels, predictions)
-    validation_metrics = {}
-    for label in HELLO_OKAY_LABELS:
-        label_mask = test_labels == label
-        held_out_frames = int(label_mask.sum())
-        correct_frames = int((predictions[label_mask.to_numpy()] == label).sum())
-        held_out_videos = sorted(
-            data.loc[test_indices][label_mask]["video"].unique().tolist()
-        )
-        validation_metrics[label] = {
-            "held_out_recordings": held_out_videos,
-            "held_out_frame_accuracy": (
-                correct_frames / held_out_frames if held_out_frames else 0.0
-            ),
-            "correct_frames": correct_frames,
-            "held_out_frames": held_out_frames,
-        }
-
-    classifier.fit(data[FEATURE_NAMES], data["label"])
-    bundle = {
-        "format_version": 1,
-        "classifier": classifier,
-        "feature_names": FEATURE_NAMES,
-        "confidence_threshold": DEMO_CONFIDENCE_THRESHOLD,
-        "labels": sorted(classifier.classes_.tolist()),
-        "validation_accuracy": float(accuracy),
-        "validation_metrics": validation_metrics,
-        "validation_recordings": {
-            label: len(
-                data.loc[test_indices][data.loc[test_indices, "label"] == label]["video"].unique()
-            )
-            for label in HELLO_OKAY_LABELS
-        },
-        "recording_counts": recording_counts,
-    }
-    joblib.dump(bundle, HELLO_OKAY_MODEL_PATH)
     return bundle
 
 
@@ -178,22 +105,16 @@ def score_hello_okay(bundle, landmarks):
 def score_demo_landmarks(multiclass_bundle, hello_okay_bundle, landmarks):
     candidate, confidence = score_landmarks(multiclass_bundle, landmarks)
     if candidate in HELLO_OKAY_LABELS:
-        binary_candidate, binary_confidence = score_landmarks(
+        candidate, confidence = score_landmarks(
             hello_okay_bundle,
             landmarks,
         )
-        if (
-            binary_candidate in HELLO_OKAY_LABELS
-            and binary_confidence >= float(hello_okay_bundle["confidence_threshold"])
-        ):
-            return binary_candidate, binary_confidence
-        return "uncertain", confidence
+        return candidate, confidence
 
     if candidate not in MULTICLASS_DEMO_LABELS:
         return "uncertain", confidence
 
-    accepted = confidence >= float(multiclass_bundle["confidence_threshold"])
-    return (candidate if accepted else "uncertain"), confidence
+    return candidate, confidence
 
 
 def load_legacy_hello_reference():

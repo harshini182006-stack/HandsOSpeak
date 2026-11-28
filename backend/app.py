@@ -197,10 +197,16 @@ def predict():
         hello_okay_bundle,
         features,
     )
-    accepted = candidate in DEMO_LABELS
+    threshold_bundle = (
+        hello_okay_bundle if candidate in ("hello", "okay") else model_bundle
+    )
+    accepted = (
+        candidate in DEMO_LABELS
+        and confidence >= float(threshold_bundle["confidence_threshold"])
+    )
     if not accepted:
         prediction = "uncertain"
-        text = "Sign not recognized. Try again."
+        text = "Uncertain. Hold the sign steady and try again."
     else:
         prediction = candidate
         text = candidate.replace("_", " ").upper()

@@ -21,26 +21,24 @@ const API_BASE_URL = configuredApiUrl || (
 const DEMO_LABELS = [
     "hello",
     "okay",
-    "please",
-    "eat",
-    "help",
-    "water",
     "go",
-    "love",
     "understand",
-    "yes",
-    "sorry",
-    "thank_you"
+    "water",
+    "eat",
+    "help"
 ];
 const PREDICTION_INTERVAL_MS = 400;
+const LANDMARK_INTERVAL_MS = 100;
 const PREDICTION_HISTORY_LIMIT = 5;
 const REQUIRED_STABLE_VOTES = 3;
+const MIN_STABLE_CONFIDENCE = 0.65;
 
 let handLandmarker = null;
 let video = null;
 let cameraStream = null;
 let processingFrame = false;
 let lastPredictionTime = 0;
+let lastLandmarkTime = 0;
 let requestPending = false;
 let handGeneration = 0;
 let hasDetectedHand = false;
@@ -68,18 +66,41 @@ function clearPredictions() {
     predictionHistory.length = 0;
 }
 
-function addPrediction(label) {
-    predictionHistory.push(label);
+function addPrediction(label, confidence) {
+    predictionHistory.push({ label, confidence });
     if (predictionHistory.length > PREDICTION_HISTORY_LIMIT) {
         predictionHistory.shift();
     }
 
-    const votes = predictionHistory.filter((item) => item === label).length;
-    if (votes >= REQUIRED_STABLE_VOTES) {
-        output.textContent = formatLabel(label);
+    const votesByLabel = new Map();
+    for (const prediction of predictionHistory) {
+        if (prediction.label) {
+            votesByLabel.set(
+                prediction.label,
+                (votesByLabel.get(prediction.label) || 0) + 1
+            );
+        }
+    }
+
+    const [winner, voteCount] = [...votesByLabel.entries()]
+        .sort((left, right) => right[1] - left[1])[0] || [];
+    const winnerPredictions = predictionHistory.filter(
+        (prediction) => prediction.label === winner
+    );
+    const meanConfidence = winnerPredictions.length
+        ? winnerPredictions.reduce((total, prediction) => total + prediction.confidence, 0)
+            / winnerPredictions.length
+        : 0;
+
+    if (
+        voteCount >= REQUIRED_STABLE_VOTES
+        && meanConfidence >= MIN_STABLE_CONFIDENCE
+    ) {
+        output.textContent = formatLabel(winner);
         setStatus(recognitionStatus, "success", "Recognized");
     } else {
-        setStatus(recognitionStatus, "working", "Recognizing... hold the sign steady");
+        output.textContent = "Uncertain";
+        setStatus(recognitionStatus, "working", "Uncertain · hold the sign steady");
     }
 }
 
@@ -143,7 +164,7 @@ async function createHandLandmarker() {
             modelAssetPath: modelAssetUrl.href,
             delegate: "CPU"
         },
-        runningMode: "VIDEO",
+        runningMode: "IMAGE",
         numHands: 1
     });
 }
@@ -178,37 +199,18 @@ async function sendLandmarks(landmarks, generation) {
         }
 
         setStatus(backendStatus, "success", "Backend online · prediction service responding");
-        if (!result.accepted || !DEMO_LABELS.includes(result.prediction)) {
-            predictionHistory.push(null);
-            if (predictionHistory.length > PREDICTION_HISTORY_LIMIT) {
-                predictionHistory.shift();
-            }
-            const candidate = typeof result.candidate === "string"
-                ? formatLabel(result.candidate)
-                : null;
-            const confidence = Number.isFinite(result.confidence)
-                ? `${Math.round(result.confidence * 100)}% confidence`
-                : null;
-            const feedback = candidate
-                ? `Not recognized: ${candidate}${confidence ? ` (${confidence})` : ""}. Hold one supported sign steady.`
-                : result.text || "Show a supported sign and hold it steady";
-            setStatus(
-                recognitionStatus,
-                "working",
-                feedback
-            );
-            return;
-        }
-
-        addPrediction(result.prediction);
+        const candidate = DEMO_LABELS.includes(result.candidate)
+            ? result.candidate
+            : null;
+        const confidence = Number.isFinite(result.confidence)
+            ? result.confidence
+            : 0;
+        addPrediction(candidate, confidence);
     } catch (error) {
         if (generation !== handGeneration) {
             return;
         }
-        predictionHistory.push(null);
-        if (predictionHistory.length > PREDICTION_HISTORY_LIMIT) {
-            predictionHistory.shift();
-        }
+        addPrediction(null, 0);
         setStatus(backendStatus, "error", `Prediction request failed: ${error.message}`);
         setStatus(recognitionStatus, "error", "Recognition unavailable");
         console.error(error);
@@ -223,8 +225,14 @@ function processCameraFrames() {
     }
 
     try {
-        if (!video.paused && video.readyState >= 2) {
-            const result = handLandmarker.detectForVideo(video, performance.now());
+        const now = performance.now();
+        if (
+            !video.paused
+            && video.readyState >= 2
+            && now - lastLandmarkTime >= LANDMARK_INTERVAL_MS
+        ) {
+            lastLandmarkTime = now;
+            const result = handLandmarker.detect(video);
             if (result.landmarks && result.landmarks.length > 0) {
                 if (!hasDetectedHand) {
                     hasDetectedHand = true;

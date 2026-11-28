@@ -3,10 +3,10 @@
 Hands O Speak is a sign-language recognition demo. The browser opens the
 webcam, MediaPipe extracts 21 ordered `(x, y, z)` landmarks, and the Flask API
 uses the trained Random Forest to classify the resulting 63 features. The
-college-demo interface exposes HELLO, OKAY, PLEASE, EAT, HELP, WATER, GO,
-LOVE, UNDERSTAND, YES, SORRY, and THANK YOU. HELLO and OKAY use the existing
-validated binary classifier. The remaining supported labels use the existing
-22-class model with demo filtering. Other trained classes are withheld.
+college-demo interface exposes HELLO, OKAY, GO, UNDERSTAND, WATER, EAT, and
+HELP. HELLO and OKAY use the existing validated binary classifier. The
+remaining supported labels use the existing 22-class model with demo filtering.
+Other trained classes are withheld.
 
 ## Project structure
 
@@ -41,7 +41,7 @@ The extractor reads recordings only from the canonical
 - Each frame is flattened in the order `x0,y0,z0,...,x20,y20,z20` and sent to
   Flask as 63 numeric values.
 - The Random Forest returns a class and confidence. The API only accepts the
-  12 supported demo commands listed above. HELLO and OKAY use the binary
+  7 supported demo commands listed above. HELLO and OKAY use the binary
   classifier; all other labels use the existing 22-class model with filtering.
   The browser requires a stable majority across recent accepted responses
   before displaying a word.
@@ -141,12 +141,12 @@ python model/predict.py
 
 ## Currently supported signs and limitations
 
-The live demo exposes 12 commands: HELLO, OKAY, PLEASE, EAT, HELP, WATER, GO,
-LOVE, UNDERSTAND, YES, SORRY, and THANK YOU. HELLO and OKAY use a recording-
-level validated binary classifier. The other commands use the existing 22-
-class model with predictions outside the demo allowlist rejected. This is a
-small, frame-correlated validation set, not a production accuracy guarantee.
-No new or synthetic training data was created.
+The live demo exposes 7 commands: HELLO, OKAY, GO, UNDERSTAND, WATER, EAT, and
+HELP. HELLO and OKAY use a recording-level validated binary classifier. The
+other commands use the existing 22-class model with predictions outside the
+demo allowlist rejected. This is a small, frame-correlated validation set, not
+a production accuracy guarantee. No new or synthetic training data was
+created.
 
 Unfamiliar signs can still resemble HELLO or OKAY because there is no `other`
 class. The classifier uses individual landmark frames, not a full gesture
