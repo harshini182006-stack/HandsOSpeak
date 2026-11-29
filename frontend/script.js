@@ -15,22 +15,17 @@ const configuredApiUrl = String(
     window.HANDS_O_SPEAK_CONFIG?.apiBaseUrl || ""
 ).trim().replace(/\/+$/, "");
 const isGitHubPages = window.location.hostname.endsWith(".github.io");
-const API_BASE_URL = configuredApiUrl || (
-    isGitHubPages ? "" : window.location.origin
+const isLocalhost = ["localhost", "127.0.0.1", "::1"].includes(
+    window.location.hostname
 );
-const DEMO_LABELS = [
-    "hello",
-    "okay",
-    "go",
-    "understand",
-    "water",
-    "eat",
-    "help"
-];
-const PREDICTION_INTERVAL_MS = 400;
-const LANDMARK_INTERVAL_MS = 100;
-const PREDICTION_HISTORY_LIMIT = 5;
-const REQUIRED_STABLE_VOTES = 3;
+const API_BASE_URL = isLocalhost
+    ? window.location.origin
+    : configuredApiUrl || (isGitHubPages ? "" : window.location.origin);
+let DEMO_LABELS = [];
+const PREDICTION_INTERVAL_MS = 250;
+const LANDMARK_INTERVAL_MS = 50;
+const PREDICTION_HISTORY_LIMIT = 3;
+const REQUIRED_STABLE_VOTES = 2;
 const MIN_STABLE_CONFIDENCE = 0.65;
 
 let handLandmarker = null;
@@ -126,7 +121,13 @@ async function updateDatasetStatus() {
             throw new Error("The backend is online, but the demo model is not ready.");
         }
 
-        const demoClasses = (health.demo_classes || []).map(formatLabel);
+        DEMO_LABELS = Array.isArray(health.demo_classes)
+            ? health.demo_classes
+            : [];
+        if (!DEMO_LABELS.length) {
+            throw new Error("The trained model has no available demo signs.");
+        }
+        const demoClasses = DEMO_LABELS.map(formatLabel);
         const counts = health.recordings_by_label || {};
         const countText = DEMO_LABELS.map(
             (label) => `${formatLabel(label)}: ${counts[label] || 0} videos`
@@ -137,8 +138,7 @@ async function updateDatasetStatus() {
             "success",
             `Backend online · model ready · demo signs: ${demoClasses.join(", ")}`
         );
-        datasetStatus.textContent =
-            `${countText}. Other trained classes are withheld from the demo.`;
+        datasetStatus.textContent = `${countText}.`;
         if (!processingFrame) {
             setStatus(cameraStatus, "ready", "Camera ready");
         }
@@ -165,7 +165,8 @@ async function createHandLandmarker() {
             delegate: "CPU"
         },
         runningMode: "IMAGE",
-        numHands: 1
+        numHands: 1,
+        minHandDetectionConfidence: 0.2
     });
 }
 
@@ -199,7 +200,8 @@ async function sendLandmarks(landmarks, generation) {
         }
 
         setStatus(backendStatus, "success", "Backend online · prediction service responding");
-        const candidate = DEMO_LABELS.includes(result.candidate)
+        const candidate = result.accepted === true
+            && DEMO_LABELS.includes(result.candidate)
             ? result.candidate
             : null;
         const confidence = Number.isFinite(result.confidence)
@@ -229,6 +231,8 @@ function processCameraFrames() {
         if (
             !video.paused
             && video.readyState >= 2
+            && video.videoWidth > 0
+            && video.videoHeight > 0
             && now - lastLandmarkTime >= LANDMARK_INTERVAL_MS
         ) {
             lastLandmarkTime = now;
@@ -247,8 +251,8 @@ function processCameraFrames() {
                 }
                 clearPredictions();
                 output.textContent = "—";
-                setStatus(recognitionStatus, "ready", "No hand detected");
-                setStatus(cameraStatus, "ready", "Camera on · show a supported sign");
+                setStatus(recognitionStatus, "ready", "No hand detected · show your full hand clearly");
+                setStatus(cameraStatus, "ready", "Camera on · improve lighting and keep your hand in frame");
             }
         }
     } catch (error) {
@@ -283,6 +287,7 @@ startButton.addEventListener("click", async function () {
         video = document.createElement("video");
         video.srcObject = cameraStream;
         video.autoplay = true;
+        video.muted = true;
         video.playsInline = true;
         video.style.width = "100%";
         video.style.height = "100%";
