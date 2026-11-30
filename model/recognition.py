@@ -176,19 +176,17 @@ def score_hello_okay(bundle, landmarks):
 
 
 def score_demo_landmarks(multiclass_bundle, hello_okay_bundle, landmarks):
-    candidate, confidence = score_landmarks(multiclass_bundle, landmarks)
-    if candidate in HELLO_OKAY_LABELS:
-        binary_candidate, binary_confidence = score_landmarks(
-            hello_okay_bundle,
-            landmarks,
-        )
-        if (
-            binary_candidate in HELLO_OKAY_LABELS
-            and binary_confidence >= float(hello_okay_bundle["confidence_threshold"])
-        ):
-            return binary_candidate, binary_confidence
-        return "uncertain", confidence
+    binary_candidate, binary_confidence = score_landmarks(
+        hello_okay_bundle,
+        landmarks,
+    )
+    if (
+        binary_candidate in HELLO_OKAY_LABELS
+        and binary_confidence >= float(hello_okay_bundle["confidence_threshold"])
+    ):
+        return binary_candidate, binary_confidence
 
+    candidate, confidence = score_landmarks(multiclass_bundle, landmarks)
     if candidate not in MULTICLASS_DEMO_LABELS:
         return "uncertain", confidence
 
