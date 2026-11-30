@@ -192,7 +192,7 @@ def predict():
             "accepted": False,
         }), 503
 
-    candidate, confidence = score_demo_landmarks(
+    candidate, confidence, distance_override = score_demo_landmarks(
         model_bundle,
         hello_okay_bundle,
         features,
@@ -202,7 +202,10 @@ def predict():
     )
     accepted = (
         candidate in DEMO_LABELS
-        and confidence >= float(threshold_bundle["confidence_threshold"])
+        and (
+            (candidate == "hello" and distance_override)
+            or confidence >= float(threshold_bundle["confidence_threshold"])
+        )
     )
     if not accepted:
         prediction = "uncertain"

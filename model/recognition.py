@@ -1,3 +1,4 @@
+from functools import lru_cache
 from pathlib import Path
 
 import joblib
@@ -167,6 +168,17 @@ def score_landmarks(bundle, landmarks):
     return str(classes[best_index]), float(probabilities[best_index])
 
 
+def score_landmark_class(bundle, landmarks, label):
+    features = np.asarray(landmarks, dtype=float).reshape(1, -1)
+    feature_frame = pd.DataFrame(features, columns=bundle["feature_names"])
+    probabilities = bundle["classifier"].predict_proba(feature_frame)[0]
+    classes = bundle["classifier"].classes_
+    label_index = np.flatnonzero(classes == label)
+    if not len(label_index):
+        raise ValueError(f"Model does not contain class: {label}")
+    return float(probabilities[int(label_index[0])])
+
+
 def score_hello_okay(bundle, landmarks):
     candidate, confidence = score_landmarks(bundle, landmarks)
     if candidate not in HELLO_OKAY_LABELS:
@@ -176,22 +188,42 @@ def score_hello_okay(bundle, landmarks):
 
 
 def score_demo_landmarks(multiclass_bundle, hello_okay_bundle, landmarks):
+    distance_override = False
     binary_candidate, binary_confidence = score_landmarks(
         hello_okay_bundle,
         landmarks,
     )
-    if (
-        binary_candidate in HELLO_OKAY_LABELS
-        and binary_confidence >= float(hello_okay_bundle["confidence_threshold"])
-    ):
-        return binary_candidate, binary_confidence
+    binary_threshold = float(hello_okay_bundle["confidence_threshold"])
+    if binary_candidate in HELLO_OKAY_LABELS:
+        if binary_confidence >= binary_threshold:
+            return binary_candidate, binary_confidence, distance_override
+
+        reference = load_hello_okay_distance_reference()
+        if reference is not None:
+            features = np.asarray(landmarks, dtype=float).reshape(1, -1)
+            scaled = reference["scaler"].transform(features)
+            hello_distance = float(
+                reference["neighbors"].kneighbors(scaled)[0][0, 0]
+            )
+            okay_distance = float(
+                reference["okay_neighbors"].kneighbors(scaled)[0][0, 0]
+            )
+            if (
+                hello_distance <= reference["threshold"]
+                and hello_distance < okay_distance
+            ):
+                return (
+                    "hello",
+                    score_landmark_class(hello_okay_bundle, landmarks, "hello"),
+                    True,
+                )
 
     candidate, confidence = score_landmarks(multiclass_bundle, landmarks)
     if candidate not in MULTICLASS_DEMO_LABELS:
-        return "uncertain", confidence
+        return "uncertain", confidence, distance_override
 
     accepted = confidence >= float(multiclass_bundle["confidence_threshold"])
-    return (candidate if accepted else "uncertain"), confidence
+    return (candidate if accepted else "uncertain"), confidence, distance_override
 
 
 def load_legacy_hello_reference():
@@ -237,6 +269,30 @@ def load_legacy_hello_reference():
         "neighbors": neighbors,
         "threshold": threshold,
     }
+
+
+@lru_cache(maxsize=1)
+def load_hello_okay_distance_reference():
+    reference = load_legacy_hello_reference()
+    if reference is None:
+        return None
+
+    data = pd.read_csv(LEGACY_HELLO_CSV)
+    okay = data[data["label"].astype(str).str.strip().str.lower() == "okay"]
+    if okay.empty:
+        return None
+
+    okay_features = okay[FEATURE_NAMES].apply(
+        pd.to_numeric,
+        errors="coerce",
+    ).to_numpy()
+    if not np.isfinite(okay_features).all():
+        return None
+
+    reference["okay_neighbors"] = NearestNeighbors(n_neighbors=1).fit(
+        reference["scaler"].transform(okay_features)
+    )
+    return reference
 
 
 def score_legacy_hello(bundle, landmarks):
